@@ -63,9 +63,11 @@ const BLOCKS = [
   { id: 'congan', name: 'Công an', short: 'Công an', icon: 'shield-star', p1: 'police-car', head: ['truong_cong_an', 'Trưởng Công an'], dep: ['pho_cong_an', 'Phó Trưởng Công an'] },
   { id: 'dang', name: 'Đảng uỷ', short: 'Đảng uỷ', icon: 'flag-banner', head: ['bi_thu', 'Bí thư Đảng uỷ'], dep: ['pho_bi_thu', 'Phó Bí thư Đảng uỷ'] },
   { id: 'hdnd', name: 'Hội đồng nhân dân', short: 'HĐND', icon: 'gavel', head: ['chu_tich_hdnd', 'Chủ tịch HĐND'], dep: ['pho_chu_tich_hdnd', 'Phó Chủ tịch HĐND'] },
-  { id: 'ubnd', name: 'Uỷ ban nhân dân', short: 'UBND', icon: 'bank', head: ['chu_tich', 'Chủ tịch UBND'], dep: ['pho_chu_tich', 'Phó Chủ tịch UBND'] }
+  { id: 'ubnd', name: 'Uỷ ban nhân dân', short: 'UBND', icon: 'bank', head: ['chu_tich', 'Chủ tịch UBND'], dep: ['pho_chu_tich', 'Phó Chủ tịch UBND'] },
+  // head2: người đứng đầu thứ hai; more: các danh sách chức vụ tiếp theo
+  { id: 'quandoi', name: 'Quân đội', short: 'Quân đội', icon: 'medal-military', head: ['chi_huy_truong', 'Chỉ huy trưởng'], head2: ['chinh_tri_vien', 'Chính trị viên'], dep: ['pho_chi_huy_truong', 'Phó Chỉ huy trưởng'], more: [['chinh_tri_vien_pho', 'Chính trị viên phó'], ['tro_ly_quan_su', 'Trợ lý, nhân viên']] }
 ];
-const AV = { congan: 'shield-check', dang: 'user-circle-check', hdnd: 'user-sound', ubnd: 'user-gear' };
+const AV = { congan: 'shield-check', dang: 'user-circle-check', hdnd: 'user-sound', ubnd: 'user-gear', quandoi: 'shield-chevron' };
 const RANK = /^((?:Thiếu|Trung|Thượng|Đại)\s+(?:tá|uý|úy|tướng))\s+(.+)$/i;
 const title = r => /^(xã|phường|thị trấn)\s/i.test(r.name) ? r.name : (r.type || 'Xã') + ' ' + r.name;
 const unitIcon = r => r.type === 'Phường' ? 'buildings' : 'house-line';
@@ -76,11 +78,9 @@ function person(raw, phone, role, block, r) {
   return { name: m ? m[2] : raw, rank: m ? m[1] : '', phone, role, block, uid: r.id, unit: title(r) };
 }
 function members(r, b) {
-  const head = String(r[b.head[0]] || '').trim();
-  return {
-    chief: head ? person(head, String(r['sdt_' + b.head[0]] || '').trim(), b.head[1], b.id, r) : null,
-    deps: pairs(r, b.dep[0], 'sdt_' + b.dep[0]).map(x => person(x.name, x.v, b.dep[1], b.id, r))
-  };
+  const one = h => { const n = String(r[h[0]] || '').trim(); return n ? [person(n, String(r['sdt_' + h[0]] || '').trim(), h[1], b.id, r)] : []; };
+  const many = d => pairs(r, d[0], 'sdt_' + d[0]).map(x => person(x.name, x.v, d[1], b.id, r));
+  return { chiefs: [b.head].concat(b.head2 ? [b.head2] : []).flatMap(one), deps: [b.dep].concat(b.more || []).flatMap(many) };
 }
 const hamlets = r => { const t = list(r.so_ho_thuong_tru), m = list(r.so_ho_tam_tru), n = list(r.so_ho_dan); return list(r.khu_pho_ap).map((name, i) => ({ name, tt: t[i] || '', tam: m[i] || '', nk: n[i] || '' })).filter(x => x.name); };
 
@@ -93,7 +93,7 @@ function index() {
     const seen = {};
     BLOCKS.forEach(b => {
       const m = members(r, b);
-      (m.chief ? [m.chief] : []).concat(m.deps).forEach(p => {
+      m.chiefs.concat(m.deps).forEach(p => {
         const k = fold(p.name.replace(/^(Ông|Bà)\s+/i, '')) + '|' + tel(p.phone);
         if (seen[k]) { seen[k].roles.push(p.role); seen[k].blocks.push(b.id); if (!seen[k].rank) seen[k].rank = p.rank; }
         else { p.roles = [p.role]; p.blocks = [b.id]; seen[k] = p; S.people.push(p); }
@@ -181,7 +181,7 @@ function renderDetail(r) {
   const teams = pairs(r, 'to_cong_an', 'quan_so_to_cong_an'), url = mapUrl(r);
   const blocks = BLOCKS.map(b => {
     const m = members(r, b);
-    const body = (m.chief ? personRow(m.chief, { chief: 1, block: b.id }) : '') + m.deps.map(p => personRow(p, { block: b.id })).join('');
+    const body = m.chiefs.map(p => personRow(p, { chief: 1, block: b.id })).join('') + m.deps.map(p => personRow(p, { block: b.id })).join('');
     return `<section class="sec c-${b.id}" id="s-${b.id}"><div class="sh">${ico(b.icon)}<h2>${b.name}</h2></div>
       <div class="group">${body || '<p class="none">Đang cập nhật</p>'}</div>
       ${b.id === 'congan' && teams.length ? `<h3 class="sub">Tổ công tác</h3><div class="group">${teams.map(t => `<div class="row team"><span class="tile">${ico('users-four')}</span><span class="bd"><b>${esc(t.name)}</b></span><em><b>${esc(t.v || '0')}</b> đồng chí</em></div>`).join('')}</div>` : ''}</section>`;

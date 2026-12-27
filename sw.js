@@ -1,6 +1,6 @@
 /* Chỉ lưu vỏ ứng dụng. Danh bạ không nằm ở đây và không có trên mạng.
    Đổi số phiên bản này mỗi khi sửa index.html, app.css, app.js hoặc hình ảnh. */
-const VERSION = '2.1-9f56dcec88';
+const VERSION = '2.2-cdb7ef3d29';
 const CACHE = 'danhba-' + VERSION;
 const FILES = [
   "./index.html",
